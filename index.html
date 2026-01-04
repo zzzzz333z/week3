@@ -1,0 +1,586 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Week 3 | Interactive Timeline</title>
+  <style>
+    :root{
+      --bg:#0b1020;
+      --panel:rgba(255,255,255,0.08);
+      --border:rgba(255,255,255,0.14);
+      --text:#e5e7eb;
+      --muted:rgba(229,231,235,0.72);
+      --accent:#38bdf8;
+      --accent2:#a78bfa;
+      --ok:#34d399;
+      --bad:#fb7185;
+      --shadow:rgba(0,0,0,0.26);
+      --radius:18px;
+    }
+    *{box-sizing:border-box}
+    body{
+      margin:0;
+      min-height:100svh;
+      font-family:system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;
+      color:var(--text);
+      background:
+        radial-gradient(1200px 900px at 18% 18%, rgba(56,189,248,0.16), transparent 60%),
+        radial-gradient(1200px 900px at 82% 82%, rgba(167,139,250,0.14), transparent 60%),
+        var(--bg);
+      display:grid;
+      place-items:center;
+      padding:16px;
+    }
+    body.guided{
+      background:
+        radial-gradient(1200px 900px at 18% 18%, rgba(167,139,250,0.18), transparent 60%),
+        radial-gradient(1200px 900px at 82% 82%, rgba(56,189,248,0.14), transparent 60%),
+        var(--bg);
+    }
+    .app{width:min(1120px,100%);display:grid;gap:14px}
+    .header{
+      padding:16px;
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:var(--radius);
+      box-shadow:0 18px 44px var(--shadow);
+      backdrop-filter:blur(10px);
+      display:grid;
+      gap:10px;
+    }
+    .topRow{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:center}
+    h1{margin:0;font-size:clamp(18px,2.8vw,24px);font-weight:880;line-height:1.2}
+    .sub{margin:0;color:var(--muted);font-size:13.5px;line-height:1.55}
+
+    .modeToggle{
+      display:inline-flex;gap:8px;align-items:center;
+      padding:8px;border-radius:999px;border:1px solid var(--border);
+      background:rgba(255,255,255,0.05)
+    }
+    .chip{
+      border:1px solid rgba(255,255,255,0.16);
+      background:rgba(255,255,255,0.06);
+      color:var(--text);
+      border-radius:999px;
+      padding:7px 10px;
+      font-size:12.5px;
+      font-weight:780;
+      cursor:pointer;
+      user-select:none;
+      transition:transform 120ms ease, background 120ms ease, border-color 120ms ease;
+    }
+    .chip:hover{transform:translateY(-1px)}
+    .chip.active{
+      background:rgba(56,189,248,0.18);
+      border-color:rgba(56,189,248,0.40);
+    }
+    body.guided .chip.active{
+      background:rgba(167,139,250,0.18);
+      border-color:rgba(167,139,250,0.40);
+    }
+
+    .grid{
+      display:grid;
+      grid-template-columns: 1.3fr 0.7fr;
+      gap:14px;
+    }
+    @media (max-width: 980px){ .grid{grid-template-columns:1fr} }
+
+    .card{
+      padding:14px;
+      background:var(--panel);
+      border:1px solid var(--border);
+      border-radius:var(--radius);
+      box-shadow:0 18px 44px var(--shadow);
+      backdrop-filter:blur(10px);
+    }
+
+    .timelineWrap{padding:10px;border-radius:16px;border:1px solid rgba(255,255,255,0.12);background:rgba(0,0,0,0.14)}
+    .axis{
+      position:relative;
+      padding:26px 10px 18px;
+    }
+    .line{
+      height:2px;
+      background:rgba(255,255,255,0.18);
+      border-radius:999px;
+    }
+    .ticks{
+      position:relative;
+      margin-top:-10px;
+      display:flex;
+      justify-content:space-between;
+      gap:6px;
+      padding:0 2px;
+    }
+    .tick{
+      position:relative;
+      width:1px;
+      height:18px;
+      background:rgba(255,255,255,0.20);
+    }
+    .tickLabel{
+      position:absolute;
+      top:-22px;
+      left:50%;
+      transform:translateX(-50%);
+      font-size:12px;
+      color:var(--muted);
+      white-space:nowrap;
+    }
+
+    .nodes{
+      position:relative;
+      margin-top:16px;
+      display:grid;
+      gap:10px;
+    }
+
+    .node{
+      display:grid;
+      grid-template-columns: 78px 1fr auto;
+      gap:10px;
+      align-items:center;
+      padding:12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,0.14);
+      background:rgba(255,255,255,0.06);
+      transition:transform 120ms ease, background 120ms ease, border-color 120ms ease;
+    }
+    .node.clickable:hover{transform:translateY(-1px);background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.24)}
+    .time{font-weight:900}
+    .title{font-weight:860}
+    .mini{font-size:12.5px;color:var(--muted);line-height:1.4}
+    .right{display:flex;align-items:center;gap:10px}
+
+    .dot{
+      width:10px;height:10px;border-radius:999px;
+      border:1px solid rgba(255,255,255,0.20);
+      background:rgba(255,255,255,0.12);
+    }
+    .dot.red{
+      border-color:rgba(251,113,133,0.60);
+      background:rgba(251,113,133,0.38);
+      box-shadow:0 0 0 6px rgba(251,113,133,0.10);
+    }
+
+    .hintPill{
+      font-size:12px;
+      padding:6px 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,0.14);
+      background:rgba(0,0,0,0.10);
+      color:var(--muted);
+      white-space:nowrap;
+    }
+
+    .btn{
+      border:1px solid rgba(255,255,255,0.16);
+      background:rgba(255,255,255,0.08);
+      color:var(--text);
+      border-radius:12px;
+      padding:9px 10px;
+      font-weight:780;
+      cursor:pointer;
+      transition:transform 120ms ease, background 120ms ease, border-color 120ms ease;
+      white-space:nowrap;
+    }
+    .btn:hover{transform:translateY(-1px);background:rgba(255,255,255,0.10);border-color:rgba(255,255,255,0.26)}
+
+    .panel{
+      padding:12px;
+      border-radius:16px;
+      border:1px solid rgba(255,255,255,0.12);
+      background:rgba(0,0,0,0.14);
+      display:grid;
+      gap:10px;
+      min-height: 220px;
+    }
+    .big{
+      padding:12px;
+      border-radius:14px;
+      border:1px solid rgba(255,255,255,0.14);
+      background:rgba(255,255,255,0.06);
+      line-height:1.7;
+      font-size:14px;
+    }
+    .big strong{font-weight:920}
+    .statusRow{display:flex;gap:10px;align-items:flex-start}
+    .icon{
+      width:34px;height:34px;border-radius:12px;
+      display:grid;place-items:center;
+      font-weight:900;
+      border:1px solid rgba(255,255,255,0.14);
+      background:rgba(0,0,0,0.14);
+      flex:0 0 auto;
+    }
+    .icon.ok{border-color:rgba(52,211,153,0.40);background:rgba(52,211,153,0.12);color:var(--ok)}
+    .icon.bad{border-color:rgba(251,113,133,0.40);background:rgba(251,113,133,0.12);color:var(--bad)}
+    .hint{margin:0;color:var(--muted);font-size:13px;line-height:1.6}
+
+    .toast{
+      position:fixed;left:50%;bottom:16px;transform:translateX(-50%);
+      padding:10px 12px;border-radius:999px;
+      border:1px solid rgba(255,255,255,0.16);
+      background:rgba(0,0,0,0.40);
+      color:var(--text);
+      font-size:12.5px;
+      opacity:0;pointer-events:none;
+      transition:opacity 180ms ease, transform 180ms ease;
+      backdrop-filter:blur(10px);
+    }
+    .toast.show{opacity:1;transform:translateX(-50%) translateY(-4px)}
+
+    .overlay{
+      position:fixed;inset:0;
+      background:rgba(0,0,0,0.55);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding:16px;
+    }
+    .overlay.show{display:flex}
+    .modal{
+      width:min(520px, 100%);
+      padding:14px;
+      border-radius:18px;
+      border:1px solid rgba(255,255,255,0.16);
+      background:rgba(15,18,35,0.92);
+      box-shadow:0 18px 44px rgba(0,0,0,0.40);
+    }
+    .modal h3{margin:0 0 6px;font-size:16px;font-weight:900}
+    .modal p{margin:0;color:var(--muted);line-height:1.6}
+    .modal .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+  </style>
+</head>
+
+<body>
+  <main class="app" aria-label="Week 3 Interactive Timeline">
+    <section class="header">
+      <div class="topRow">
+        <div>
+          <h1>Week 3｜互動時間軸：一天行程 × 消費提示</h1>
+          <p class="sub">同一個時間軸，為什麼使用者會卡住？切換「迷路版」與「引導版」體驗 affordance / feedback 的差異。</p>
+        </div>
+        <div class="modeToggle" role="tablist" aria-label="mode toggle">
+          <div class="chip active" id="chipLost" role="tab" aria-selected="true" tabindex="0">迷路版</div>
+          <div class="chip" id="chipGuided" role="tab" aria-selected="false" tabindex="0">引導版</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <section class="card" aria-label="timeline">
+        <div class="timelineWrap">
+          <div class="axis">
+            <div class="line"></div>
+            <div class="ticks" id="ticks"></div>
+          </div>
+
+          <div class="nodes" id="nodes"></div>
+        </div>
+        <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn" id="btnReset" type="button">重置</button>
+          <button class="btn" id="btnRandomConfuse" type="button">模擬「不知道怎麼開始」</button>
+        </div>
+        <p class="hint" style="margin-top:10px;">
+          你可以把這個 App 放在課本 QR Code 旁，配一句：\n
+          「你會不會也先覺得可愛，但不知道怎麼用？」\n
+        </p>
+      </section>
+
+      <aside class="card" aria-label="detail panel">
+        <div class="panel">
+          <div class="big" id="detail">
+            <strong>選一個時間點</strong><br>
+            點擊行程節點，查看這個時段發生的事與你設計的消費提示。
+          </div>
+
+          <div class="statusRow">
+            <div class="icon" id="icon">…</div>
+            <div>
+              <div class="big" id="status"></div>
+              <p class="hint" id="note"></p>
+            </div>
+          </div>
+
+          <button class="btn" id="btnCopy" type="button">複製一句本週結論</button>
+
+          <div class="big" id="meta">
+            <strong>本週觀察</strong><br>
+            使用者覺得可愛有趣，但不知道怎麼啟動；\n
+            看到紅點或提示時，反而問「這是掃 QR code 嗎？」\n
+            問題不在功能，而在互動提示不清楚。
+          </div>
+        </div>
+      </aside>
+    </section>
+  </main>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="overlay" id="overlay" role="dialog" aria-modal="true">
+    <div class="modal">
+      <h3>你卡住了（這很正常）</h3>
+      <p>
+        在「迷路版」中，我刻意拿掉提示，模擬你觀察到的現象：\n
+        使用者覺得可愛，但不知道要從哪裡開始。\n
+      </p>
+      <div class="row">
+        <button class="btn" id="btnClose" type="button">我知道了</button>
+        <button class="btn" id="btnSwitchGuided" type="button">切到引導版</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const chipLost = document.getElementById("chipLost");
+    const chipGuided = document.getElementById("chipGuided");
+    const ticks = document.getElementById("ticks");
+    const nodes = document.getElementById("nodes");
+
+    const detail = document.getElementById("detail");
+    const icon = document.getElementById("icon");
+    const status = document.getElementById("status");
+    const note = document.getElementById("note");
+
+    const btnReset = document.getElementById("btnReset");
+    const btnRandomConfuse = document.getElementById("btnRandomConfuse");
+    const btnCopy = document.getElementById("btnCopy");
+
+    const toast = document.getElementById("toast");
+    const overlay = document.getElementById("overlay");
+    const btnClose = document.getElementById("btnClose");
+    const btnSwitchGuided = document.getElementById("btnSwitchGuided");
+
+    const state = {
+      mode: "lost", // lost | guided
+      selectedId: null
+    };
+
+    const timeline = [
+      { id:"t08", time:"08:00", title:"起床", desc:"開始一天的節奏。", money:false, red:false },
+      { id:"t10", time:"10:00", title:"吃早餐", desc:"刷卡付款（紅字提示）。", money:true, red:true, tip:"刷卡付款" },
+      { id:"t12", time:"12:00", title:"午餐", desc:"刷卡付款（紅字提示）。", money:true, red:true, tip:"刷卡付款" },
+      { id:"t14", time:"14:00", title:"買菜", desc:"刷卡付款＋看到價格曲線。", money:true, red:true, tip:"刷卡付款 / 看到價格曲線" },
+      { id:"t18", time:"18:00", title:"吃晚餐", desc:"行程節點。", money:false, red:false },
+      { id:"t20", time:"20:00", title:"買飲料", desc:"刷卡付款（紅字提示）。", money:true, red:true, tip:"刷卡付款" },
+      { id:"t22", time:"22:00", title:"看影片", desc:"小紅點＋訂閱服務提示。", money:true, red:true, tip:"小紅點 / 訂閱服務" },
+      { id:"t23", time:"23:00", title:"睡覺", desc:"一天結束。", money:false, red:false }
+    ];
+
+    const conclusionLines = [
+      "設計不是把互動藏起來，而是要清楚告訴使用者『你可以怎麼做』：當 affordance 不清楚時，再可愛也會讓人卡住。",
+      "使用者的困惑不是他不會用，而是設計沒說清楚：互動提示不足會放大不確定感，讓人開始猜『是不是要掃 QR code』。"
+    ];
+
+    function showToast(text){
+      toast.textContent = text;
+      toast.classList.add("show");
+      window.clearTimeout(showToast._t);
+      showToast._t = window.setTimeout(() => toast.classList.remove("show"), 1500);
+    }
+
+    function setMode(mode){
+      state.mode = mode;
+      const isLost = mode === "lost";
+      chipLost.classList.toggle("active", isLost);
+      chipGuided.classList.toggle("active", !isLost);
+      chipLost.setAttribute("aria-selected", String(isLost));
+      chipGuided.setAttribute("aria-selected", String(!isLost));
+      document.body.classList.toggle("guided", !isLost);
+      render();
+      if (!isLost && state.selectedId === null){
+        // In guided mode, gently nudge first action
+        setStatus("ok", "✓", "引導版：你可以直接點擊任一節點（建議先點 10:00）。", "提示：節點有可點擊樣式與說明，降低『不知道怎麼開始』。");
+      }
+    }
+
+    function setStatus(kind, iconText, msg, hint){
+      icon.className = "icon";
+      icon.textContent = "…";
+      if (kind === "ok"){
+        icon.classList.add("ok");
+        icon.textContent = iconText;
+      } else if (kind === "bad"){
+        icon.classList.add("bad");
+        icon.textContent = iconText;
+      } else {
+        icon.textContent = iconText;
+      }
+      status.innerHTML = msg;
+      note.textContent = hint;
+    }
+
+    function renderTicks(){
+      // show key ticks similar to your drawing: 8 10 12 14 16 18 20 22 23
+      const tickHours = ["08","10","12","14","16","18","20","22","23"];
+      ticks.innerHTML = "";
+      tickHours.forEach(h => {
+        const t = document.createElement("div");
+        t.className = "tick";
+        const lab = document.createElement("div");
+        lab.className = "tickLabel";
+        lab.textContent = Number(h);
+        t.appendChild(lab);
+        ticks.appendChild(t);
+      });
+    }
+
+    function nodeClickableClass(){
+      // In lost mode, clickable is not obvious; in guided mode, it is.
+      return state.mode === "guided" ? "clickable" : "";
+    }
+
+    function renderNodes(){
+      nodes.innerHTML = "";
+      timeline.forEach(item => {
+        const el = document.createElement("div");
+        el.className = "node " + nodeClickableClass();
+        el.dataset.id = item.id;
+
+        const dotClass = item.red ? "dot red" : "dot";
+        const rightHint = state.mode === "guided"
+          ? `<span class="hintPill">可點擊</span>`
+          : (item.red ? `<span class="hintPill">●</span>` : ``);
+
+        el.innerHTML = `
+          <div class="time">${item.time}</div>
+          <div>
+            <div class="title">${item.title}</div>
+            <div class="mini">${item.desc}</div>
+          </div>
+          <div class="right">
+            <div class="${dotClass}" title="${item.red ? "提示點（可能被誤解）" : "節點"}"></div>
+            ${rightHint}
+          </div>
+        `;
+
+        // In lost mode, we still allow clicking, but no obvious sign or onboarding.
+        el.addEventListener("click", () => onSelect(item.id));
+
+        nodes.appendChild(el);
+      });
+    }
+
+    function onSelect(id){
+      state.selectedId = id;
+      const item = timeline.find(x => x.id === id);
+
+      // highlight selection
+      Array.from(nodes.children).forEach(n => {
+        const active = n.dataset.id === id;
+        n.style.borderColor = active ? "rgba(56,189,248,0.40)" : "rgba(255,255,255,0.14)";
+        n.style.background = active ? "rgba(56,189,248,0.10)" : "rgba(255,255,255,0.06)";
+      });
+
+      // content
+      const tipLine = item.money ? `本時段包含：<strong>${item.tip || "消費提示"}</strong>` : `本時段沒有消費提示。`;
+      const howLine = state.mode === "guided"
+        ? `你剛剛做的是：<strong>點擊節點</strong>（不是掃描 QR code）。`
+        : `（這裡沒有告訴你怎麼做，你可能會猜：這是點擊？還是掃 QR code？）`;
+
+      detail.innerHTML = `
+        <strong>${item.time}｜${item.title}</strong><br>
+        ${item.desc}<br><br>
+        ${tipLine}<br>
+        ${howLine}
+      `;
+
+      if (state.mode === "lost"){
+        if (item.red){
+          setStatus(
+            "bad",
+            "!",
+            "<strong>你看到紅點，可能會以為要掃 QR code</strong>",
+            "觀察對應：使用者問『這是感應還是要掃描 QR code？』— 因為 affordance 沒說清楚。"
+          );
+        } else {
+          setStatus(
+            "bad",
+            "!",
+            "<strong>你完成了點擊，但介面沒有回應規則</strong>",
+            "在缺少回饋時，使用者會不確定『我做對了嗎？』"
+          );
+        }
+      } else {
+        if (item.red){
+          setStatus(
+            "ok",
+            "✓",
+            "<strong>紅點被解釋清楚：這是『提示』不是 QR code</strong>",
+            "引導版：用文字標籤／提示框說清楚紅點意義，避免誤解。"
+          );
+        } else {
+          setStatus(
+            "ok",
+            "✓",
+            "<strong>節點可點擊的線索明確</strong>",
+            "引導版：可點擊樣式＋提示，降低『不知道怎麼開始』。"
+          );
+        }
+      }
+    }
+
+    function reset(){
+      state.selectedId = null;
+      Array.from(nodes.children).forEach(n => {
+        n.style.borderColor = "rgba(255,255,255,0.14)";
+        n.style.background = "rgba(255,255,255,0.06)";
+      });
+      detail.innerHTML = `
+        <strong>選一個時間點</strong><br>
+        點擊行程節點，查看這個時段發生的事與你設計的消費提示。
+      `;
+      if (state.mode === "lost"){
+        setStatus("bad", "!", "<strong>迷路版：</strong>你可能會先覺得可愛，但不知道從哪裡開始。", "對應觀察：『設計很可愛、有趣，但不知道怎麼啟動功能』。");
+      } else {
+        setStatus("ok", "✓", "<strong>引導版：</strong>請點擊任一節點（建議先點 10:00）。", "明確 affordance：節點有提示標籤與教學。");
+      }
+    }
+
+    function render(){
+      renderTicks();
+      renderNodes();
+      reset();
+    }
+
+    // "不知道怎麼開始" simulation
+    function simulateConfusion(){
+      if (state.mode === "guided"){
+        showToast("引導版已降低卡住機率，切回迷路版才能模擬");
+        return;
+      }
+      overlay.classList.add("show");
+      setStatus("bad", "!", "<strong>你卡住了</strong>：不知道要點哪、要做什麼。", "這正是你觀察到的問題：可愛≠可用。");
+    }
+
+    function closeOverlay(){ overlay.classList.remove("show"); }
+
+    chipLost.addEventListener("click", () => setMode("lost"));
+    chipGuided.addEventListener("click", () => setMode("guided"));
+    chipLost.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") setMode("lost"); });
+    chipGuided.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") setMode("guided"); });
+
+    btnReset.addEventListener("click", () => { reset(); showToast("已重置"); });
+    btnRandomConfuse.addEventListener("click", simulateConfusion);
+
+    btnCopy.addEventListener("click", async () => {
+      const line = conclusionLines[Math.floor(Math.random() * conclusionLines.length)];
+      try{
+        await navigator.clipboard.writeText(line);
+        showToast("已複製：可貼回 Chapter 3 結尾");
+      }catch(e){
+        showToast("複製失敗：瀏覽器可能不允許剪貼簿");
+      }
+    });
+
+    btnClose.addEventListener("click", closeOverlay);
+    btnSwitchGuided.addEventListener("click", () => { closeOverlay(); setMode("guided"); });
+
+    // init
+    render();
+  </script>
+</body>
+</html>
